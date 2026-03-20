@@ -58,8 +58,15 @@ export class MockLanguageModel implements LanguageModelV1 {
     messages: LanguageModelV1Message[],
     userPrompt: string
   ): AsyncGenerator<LanguageModelV1StreamPart> {
-    // Count tool messages to determine which step we're on
-    const toolMessageCount = messages.filter((m) => m.role === "tool").length;
+    // Count tool messages AFTER the last user message to determine which step
+    // we're on in the current generation cycle (not across the whole history).
+    const lastUserIndex = messages.reduce(
+      (idx, m, i) => (m.role === "user" ? i : idx),
+      -1
+    );
+    const toolMessageCount = messages
+      .slice(lastUserIndex + 1)
+      .filter((m) => m.role === "tool").length;
 
     // Determine component type from the original user prompt
     const promptLower = userPrompt.toLowerCase();
@@ -69,6 +76,13 @@ export class MockLanguageModel implements LanguageModelV1 {
     if (promptLower.includes("form")) {
       componentType = "form";
       componentName = "ContactForm";
+    } else if (
+      promptLower.includes("profile") ||
+      promptLower.includes("avatar") ||
+      (promptLower.includes("user") && promptLower.includes("card"))
+    ) {
+      componentType = "profile";
+      componentName = "ProfileCard";
     } else if (promptLower.includes("card")) {
       componentType = "card";
       componentName = "Card";
@@ -281,27 +295,76 @@ const ContactForm = () => {
 
 export default ContactForm;`;
 
+      case "profile":
+        return `import { useState } from 'react';
+
+const ProfileCard = ({
+  name = "Alex Johnson",
+  role = "Senior Product Designer",
+  bio = "Passionate about crafting intuitive user experiences. Open to new opportunities.",
+  followers = 1284,
+  following = 342,
+  initials = "AJ",
+}) => {
+  const [followed, setFollowed] = useState(false);
+
+  return (
+    <div className="bg-white rounded-2xl shadow-md p-6 w-full max-w-sm">
+      <div className="flex flex-col items-center text-center">
+        <div className="w-20 h-20 rounded-full bg-indigo-500 flex items-center justify-center text-white text-2xl font-bold mb-4">
+          {initials}
+        </div>
+        <h2 className="text-xl font-bold text-gray-900">{name}</h2>
+        <p className="text-sm text-indigo-600 font-medium mt-1">{role}</p>
+        <p className="text-sm text-gray-500 mt-3 leading-relaxed">{bio}</p>
+        <div className="flex gap-8 mt-5">
+          <div>
+            <p className="text-lg font-bold text-gray-900">{followers.toLocaleString()}</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Followers</p>
+          </div>
+          <div>
+            <p className="text-lg font-bold text-gray-900">{following}</p>
+            <p className="text-xs text-gray-400 uppercase tracking-wide">Following</p>
+          </div>
+        </div>
+        <button
+          onClick={() => setFollowed(!followed)}
+          className={\`mt-5 w-full py-2 px-6 rounded-xl font-semibold text-sm transition-colors cursor-pointer \${
+            followed
+              ? "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              : "bg-indigo-600 text-white hover:bg-indigo-700"
+          }\`}
+        >
+          {followed ? "Following" : "Follow"}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default ProfileCard;`;
+
       case "card":
         return `import React from 'react';
 
-const Card = ({ 
-  title = "Welcome to Our Service", 
+const Card = ({
+  title = "Welcome to Our Service",
   description = "Discover amazing features and capabilities that will transform your experience.",
   imageUrl,
-  actions 
+  actions
 }) => {
   return (
-    <div className="bg-white rounded-lg shadow-md overflow-hidden">
+    <div className="bg-white rounded-2xl shadow-md overflow-hidden">
       {imageUrl && (
-        <img 
-          src={imageUrl} 
+        <img
+          src={imageUrl}
           alt={title}
           className="w-full h-48 object-cover"
         />
       )}
       <div className="p-6">
-        <h3 className="text-xl font-semibold mb-2">{title}</h3>
-        <p className="text-gray-600 mb-4">{description}</p>
+        <h3 className="text-xl font-semibold text-gray-900 mb-2">{title}</h3>
+        <p className="text-sm text-gray-500 mb-4">{description}</p>
         {actions && (
           <div className="mt-4">
             {actions}
@@ -368,6 +431,8 @@ export default Counter;`;
     switch (componentType) {
       case "form":
         return "    console.log('Form submitted:', formData);";
+      case "profile":
+        return "  const [followed, setFollowed] = useState(false);";
       case "card":
         return '      <div className="p-6">';
       default:
@@ -379,6 +444,8 @@ export default Counter;`;
     switch (componentType) {
       case "form":
         return "    console.log('Form submitted:', formData);\n    alert('Thank you! We\\'ll get back to you soon.');";
+      case "profile":
+        return "  const [followed, setFollowed] = useState(false);\n  const [followerCount, setFollowerCount] = useState(followers);";
       case "card":
         return '      <div className="p-6 hover:bg-gray-50 transition-colors">';
       default:
@@ -387,6 +454,25 @@ export default Counter;`;
   }
 
   private getAppCode(componentName: string): string {
+    if (componentName === "ProfileCard") {
+      return `import ProfileCard from '@/components/ProfileCard';
+
+export default function App() {
+  return (
+    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-8">
+      <ProfileCard
+        name="Alex Johnson"
+        role="Senior Product Designer"
+        bio="Passionate about crafting intuitive user experiences. Open to new opportunities."
+        followers={1284}
+        following={342}
+        initials="AJ"
+      />
+    </div>
+  );
+}`;
+    }
+
     if (componentName === "Card") {
       return `import Card from '@/components/Card';
 
@@ -394,11 +480,11 @@ export default function App() {
   return (
     <div className="min-h-screen bg-gray-100 flex items-center justify-center p-8">
       <div className="w-full max-w-md">
-        <Card 
-          title="Amazing Product"
-          description="This is a fantastic product that will change your life. Experience the difference today!"
+        <Card
+          title="Getting Started"
+          description="Everything you need to build modern web applications, from setup to deployment."
           actions={
-            <button className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition-colors">
+            <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium">
               Learn More
             </button>
           }

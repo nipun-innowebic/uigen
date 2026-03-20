@@ -419,9 +419,10 @@ export class VirtualFileSystem {
   }
 
   createFileWithParents(path: string, content: string = ""): string {
-    // Check if file already exists
+    // If file already exists, overwrite its content
     if (this.exists(path)) {
-      return `Error: File already exists: ${path}`;
+      this.updateFile(path, content);
+      return `File updated: ${path}`;
     }
 
     // Create parent directories if they don't exist
